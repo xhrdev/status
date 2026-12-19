@@ -1,0 +1,12 @@
+[Unit]
+# The 4-hour cadence the EventBridge schedule kept on the lambda deployment.
+
+[Timer]
+OnCalendar=*-*-* 0/4:00:00
+# If the box was down when the sweep was due, run one on boot rather than
+# waiting for the next slot: the heartbeat has been silent through the
+# downtime either way, and a fresh sweep is what says whether to re-report.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

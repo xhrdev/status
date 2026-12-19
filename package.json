@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json.schemastore.org/package",
+  "name": "@xhrdev/status",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xhrdev/status.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "exec": "node",
+    "eslint": "eslint .",
+    "lint": "eslint --max-warnings 10 .",
+    "lint:fix": "eslint --fix .",
+    "knip": "KNIP_DISABLE_RAW_TRANSFER=1 knip --dependencies",
+    "sync-examples": "node dev-resources/sync-examples.ts",
+    "checks": "node --env-file-if-exists=.env dev-resources/run-checks.ts",
+    "checks:datadome": "node --env-file-if-exists=.env dev-resources/run-checks.ts --only=datadome",
+    "checks:akamai": "node --env-file-if-exists=.env dev-resources/run-checks.ts --only=akamai",
+    "test": "bash -c 'w=\"\" o=\"\" fe=\"\" f=(); for a in \"$@\"; do case \"$a\" in --watch) w=1;; --only) o=1;; *) f+=(\"$a\");; esac; done; [[ ${#f[@]} -eq 0 ]] && f=(\"test/**/*.test.ts\"); [[ -z \"$w\" ]] && fe=--test-force-exit; exec node ${w:+--watch} --test --experimental-test-module-mocks ${o:+--test-only} --test-timeout=180000 $fe \"${f[@]}\"' --",
+    "build": "tsgo -p tsconfig.build.json",
+    "postbuild": "node dev-resources/postbuild.ts",
+    "deploy": "bash dev-resources/deploy.sh",
+    "bump-examples": "node dev-resources/bump-examples.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "license": "UNLICENSED",
+  "author": "XHR Software Inc",
+  "keywords": [
+    "status",
+    "canary"
+  ],
+  "dependencies": {
+    "@skilbjo/logger": "1.0.55",
+    "playwright-core": "1.65.1",
+    "tldts": "7.6.4",
+    "undici": "8.14.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-angular": "21.3.0",
+    "@skilbjo/config-rc": "1.0.63",
+    "@types/node": "26.6.11",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@xhrdev/examples": "https://github.com/xhrdev/examples/archive/cec833947ab0df09300f9043dfb1530a34dc2709.tar.gz",
+    "eslint": "10.16.0",
+    "husky": "9.1.7",
+    "knip": "6.49.0",
+    "playwright": "1.65.1"
+  },
+  "overrides": {
+    "agent-base": "^7",
+    "debug": "^4.3.1",
+    "semver": "^7.5.2",
+    "minimatch@^10": "11.0.5",
+    "eslint-plugin-import-x": {
+      "minimatch": "10.2.6"
+    }
+  },
+  "imports": {
+    "#common/*.js": {
+      "node": "./src/*.ts",
+      "import": "./dist/*.js",
+      "types": "./src/*.ts"
+    },
+    "#checks/*.js": {
+      "node": "./src/checks/*.ts",
+      "import": "./dist/checks/*.js"
+    },
+    "#examples/*.js": {
+      "node": "./src/examples/*.ts",
+      "import": "./dist/examples/*.js",
+      "types": "./src/examples/*.ts"
+    },
+    "#test/*.js": {
+      "node": "./test/*.ts"
+    }
+  },
+  "engines": {
+    "node": ">=26.12.1"
+  },
+  "commitlint": {
+    "extends": [
+      "@commitlint/config-angular"
+    ]
+  }
+}

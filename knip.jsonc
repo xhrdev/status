@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/api.ts",
+    "src/canary.ts",
+    "src/checks/**/*.ts",
+    "dev-resources/*.ts",
+    "test/**/*.test.ts"
+  ],
+  "ignoreDependencies": [
+    "@xhrdev/examples",
+    // ditto through the synced sources: only the generated, gitignored
+    // src/examples/datadome/same-site.ts imports it, so knip cannot see the
+    // import anywhere it scans — the deploy's own dependency list is what
+    // pins it
+    "tldts",
+    // a devDependency for its CLI only: `make chromium` shells out to it, no
+    // source imports it
+    "playwright"
+  ]
+}

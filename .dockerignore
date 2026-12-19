@@ -1,0 +1,10 @@
+# An allowlist, not a blocklist: the build context on the box is ~/status,
+# which also holds .env, the compose file, node_modules from the bare-metal
+# era and unit backups — none of which belongs in a build context, and the
+# credentials least of all. Only what the Dockerfile COPYs may enter.
+*
+!Dockerfile
+!dist
+!dist/**
+!package.json
+!package-lock.json

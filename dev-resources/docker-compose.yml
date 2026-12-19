@@ -1,0 +1,95 @@
+# What the box runs, installed at ~/status/docker-compose.yml by both deploy
+# paths (dev-resources/deploy.sh by hand, dev-resources/deploy-status.sh from
+# CI). The image is built on the box (xhrdev-status:latest, from the
+# Dockerfile each deploy ships); there is no registry.
+#
+# Two services, one image:
+#   api     the long-lived canary API behind Caddy (loopback :3020)
+#   canary  the scheduled sweep, run per-invocation by status-canary.timer
+#           (`docker compose run --rm canary node dist/canary.js`) and never
+#           started by `up`, which the sweep profile keeps out of
+#
+# The containment block is the xhrdev solver's (customer/docker-compose.yml)
+# with sizes for this workload: the browser writes its profile under
+# os.tmpdir(), so /tmp is a size-capped tmpfs — a leak, the class of bug that
+# took all six monitors down on 2026-11-27, can only ever fill this and not
+# the host disk. read_only means there is nothing else to fill.
+x-containment: &containment
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  read_only: true
+  tmpfs:
+    # Mode is explicit on both: docker creates fresh tmpfs mountpoints
+    # root-owned 0700 (found the hard way on the migration deploy, 2026-11-28),
+    # so a tmpfs at a path the image does not already carry needs uid/gid/mode
+    # spelled out or the container's own user cannot write into it.
+    - /tmp:rw,noexec,nosuid,nodev,size=2g,mode=1777
+    # $HOME as tmpfs too: chromium's crashpad handler needs to create its
+    # database under the user's home, and on a read-only rootfs it dies at
+    # launch with `chrome_crashpad_handler: --database is required` (SIGTRAP,
+    # every route red). The browser profile itself lives under /tmp; this is
+    # just the small stuff (crashpad db, lockfiles) chrome insists on writing
+    # to $HOME. 1000:1000 is the image's `node` user.
+    - /home/node:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700
+  pids_limit: 1024
+  # ^ Browsers, not a solver: the pids controller counts threads, and each
+  # chromium is ~80-100 of them. The solver's 512 was too tight for four
+  # concurrent checks — BetterStack's post-recovery burst had idealista's
+  # launches dying with `pthread_create: Resource temporarily unavailable`
+  # (2026-11-28) while three other browsers were mid-flight. 1024 clears the
+  # 4-concurrent worst case with room for retries, and stays a real
+  # fork-bomb guard next to the host's 26k.
+  init: true
+  # ^ node as PID 1 does not reap, and a chromium tree that dies mid-solve
+  # — aircanada's crashes, the solves that overrun the request budget —
+  # orphans its renderers, gpu and crashpad to it. The pids controller
+  # counts zombies like any task: 824 of them plus eight still-live
+  # orphaned trees filled the whole 1024 by 2026-12-04, three hours after
+  # that morning's deploy, and every launch after died with
+  # `spawn … EAGAIN` — all eight monitors red while /hc stayed green, the
+  # same class as 2026-11-27/28. A limit raise (512 → 1024, 2026-11-28)
+  # only widened the tank; tini reaps what chromium leaves behind, so a
+  # crash costs its moment and not a permanent slot in the budget. The
+  # canary runs get it too, which is free.
+  # Generous next to the observed 2.9g peak, tight enough that a runaway
+  # browser cannot starve the solver this box also runs.
+  mem_limit: 6g
+  # Public resolvers, so the container never needs the VCN resolver — which
+  # on OCI is also the metadata IP. The host-side half of that story is
+  # /usr/local/sbin/docker-egress-lockdown.sh, which blocks link-local, the
+  # VCN and private space from every docker bridge already.
+  dns:
+    - 1.1.1.1
+    - 8.8.8.8
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  api:
+    image: xhrdev-status:latest
+    container_name: status-api
+    <<: *containment
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PORT=3020
+      # src/api.ts binds loopback by design; inside the bridge that would be
+      # the container's own loopback, so bind-all here and publish loopback
+      # below — the reachability is exactly the bare-metal one: Caddy on this
+      # host, and nothing else.
+      - HOST=0.0.0.0
+    ports:
+      - "127.0.0.1:3020:3020"
+
+  canary:
+    image: xhrdev-status:latest
+    <<: *containment
+    profiles:
+      - sweep
+    env_file: .env
+    command: node dist/canary.js

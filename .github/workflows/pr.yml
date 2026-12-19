@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: pr
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+      - LICENSE
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# `chrome-arm64`: real Chrome on the runner, so the sensor lane
+# (`--only=sensor`, direct egress — see the Makefile) can run in CI at all;
+# the browser resolution in `src/checks/browser.ts` picks it up by name.
+jobs:
+  build-and-test:
+    uses: xhrdev/actions/.github/workflows/pr.yml@master
+    with:
+      chrome-arm64: true
+    secrets: inherit
+    permissions:
+      pull-requests: write
+      contents: read
+      packages: read
+
+  dependabot-approve-and-automerge:
+    uses: xhrdev/actions/.github/workflows/dependabot-approve-and-automerge.yml@master
+    secrets: inherit
+    needs:
+      - build-and-test
+    permissions:
+      pull-requests: write
+      contents: write

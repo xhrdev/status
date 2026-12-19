@@ -1,0 +1,8 @@
+# Not the xhrdev pre-commit (`gitleaks && make clean && make ci`): this
+# repo's `make ci` runs the live check suite — real browser solves, minutes
+# of wall clock against a box there is one of — and that is a job for CI,
+# not a gate on every commit. gitleaks is the part that has to run before
+# a secret lands, and it is the part that matters most in a repo that
+# carries its egress and site credentials in source (see
+# src/environment-variables.ts for why).
+gitleaks protect --staged -v

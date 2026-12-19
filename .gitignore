@@ -1,0 +1,11 @@
+dist/
+target/
+coverage/
+node_modules/
+
+# `src/examples` is copied out of node_modules/@xhrdev/examples at build time
+# by `make examples` — it is generated, never edited here.
+src/examples/
+
+.env
+.DS_Store

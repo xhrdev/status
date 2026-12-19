@@ -1,0 +1,26 @@
+[Unit]
+# status — the scheduled sweep, every 4 hours (status-canary.timer). Runs
+# every check serially in a fresh container and pings the BetterStack
+# heartbeat only when every gating check passed; a non-zero exit is the
+# alarm; the unit's journald output carries the per-check lines.
+#
+# A fresh container per run is deliberate: the sweep stayed green through the
+# 2026-11-27 TMPDIR poisoning of the long-lived api process precisely because
+# it never shared one.
+Description=status - scheduled canary sweep
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=skilbjo
+# skilbjo is not in the docker group, on purpose: docker is root-equivalent
+# on a passwordless-sudo box, and the units go through sudo like every other
+# privileged thing here. The compose file carries the env (.env) and the
+# containment; this unit only names the command.
+ExecStart=/usr/bin/sudo /usr/bin/docker compose -f /home/skilbjo/status/docker-compose.yml run --rm canary node dist/canary.js
+# A sweep is serial and one check can spend 120s+: the whole run is 10-15
+# minutes. No TimeoutStartSec override needed (default infinity), kept
+# explicit here so a future default change cannot kill a long run silently.
+TimeoutStartSec=infinity

@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=https://yaml.schemastore.org/github-workflow.json
+name: release
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+      - LICENSE
+
+# Deploys happen here. Master pushes gate on `make ci` — live checks included,
+# ~15 minutes — and when it is green, the deploy-vps job ships the build to the
+# Oracle box, which docker-builds it into the status image and swaps the
+# container (the image is built on the box: no registry, no publish token — the
+# base layers are already there from the xhrdev container). `make deploy` from
+# a workstation remains the manual path over the same forced command, and it is
+# the one that also ships .env, which CI deliberately never touches.
+#
+# The gate runs through the shared xhrdev/actions release workflow with
+# `semantic-release: false`: its `make ci` step is the gate, API_KEY flows
+# through the secret declared on its workflow_call, and nothing publishes —
+# no tag, no notes ref, no codecov, no artefact. Why not semantic-release,
+# which was this repo's gate until 3317cb6: it only ever existed here to run
+# `make ci` (no publish plugin, the version never moved, no release was ever
+# consumed), and its side effects broke the pipeline twice in one day, both
+# times with the checks green and the deploy skipped — two concurrent pushes
+# race on the same next version and the loser's App-token tag push is
+# refused, and every "published" release uploaded a build artefact that the
+# org's storage quota no longer absorbs. Callers that publish (xhrdev) still
+# pass the default.
+#
+# The deploy body lives on the box: dev-resources/deploy-status.sh, installed
+# root-owned as /usr/local/sbin/deploy-status.sh and pinned to the
+# vps-status-deployer.github key in authorized_keys. This job can send one
+# literal word and a tarball on stdin, and that is all — the same trade as
+# xhrdev's deploy-dispatch.sh, whose header explains why the workflow must
+# never be the one supplying the commands (passwordless sudo on that box
+# made it root-equivalent). `make deploy.install` installs the script by
+# hand, never a deploy itself.
+jobs:
+  make-ci:
+    uses: xhrdev/actions/.github/workflows/release.yml@master
+    with:
+      chrome-arm64: true
+      semantic-release: false
+      upload-build-artefact: false
+    permissions:
+      pull-requests: write
+      contents: write
+      issues: write
+      packages: write
+      id-token: write
+    secrets: inherit
+
+  deploy-vps:
+    needs:
+      - make-ci
+    if: ${{ needs.make-ci.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    # Never two deploys from this repo racing; a hand-run `make deploy` does
+    # not join the group, so prefer a quiet moment for those.
+    concurrency:
+      group: status-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # dist/ for the tarball the box will run.
+      - run: make build
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          if [ -z "${SSH_KEY}" ]; then
+            echo "Missing required secret: SSH_KEY"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${SSH_KEY}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H 129.213.129.173 >> ~/.ssh/known_hosts
+
+      - name: Deploy to VPS
+        run: |
+          tar czf - -C . dist package.json package-lock.json dev-resources \
+            Dockerfile .dockerignore \
+            | ssh -o BatchMode=yes skilbjo@129.213.129.173 deploy-status

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@skilbjo/config-rc/tsconfig.json",
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "dev-resources/**/*.ts"
+  ],
+  "compilerOptions": {
+    "types": ["node"],
+    // `DOM` is for the examples' browser bridge (src/examples/akamai/*.ts),
+    // whose page.evaluate bodies are typed against window/XMLHttpRequest. It
+    // is the same lib the examples repo compiles with.
+    "lib": ["ES2024", "DOM"],
+    "paths": {
+      "#common/*": ["./src/*"],
+      "#checks/*": ["./src/checks/*"],
+      "#examples/*": ["./src/examples/*"],
+      "#test/*": ["./test/*"]
+    }
+  }
+}
