@@ -33,5 +33,9 @@ jobs:
     needs:
       - build-and-test
     permissions:
+      # `release-after-automerge` inside the reusable workflow dispatches the
+      # caller's release workflow, which needs actions: write. A nested job
+      # may only use what the calling job grants, so it must be granted here.
+      actions: write
       pull-requests: write
       contents: write

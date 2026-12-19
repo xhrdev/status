@@ -34,14 +34,14 @@ const flag = (name: string): string | undefined =>
     .slice(1)
     .join('=');
 
-type PackageJson = { dependencies: Record<string, string> };
+type PackageJson = { devDependencies: Record<string, string> };
 
 const readPin = async (): Promise<{ pkg: PackageJson; sha: string }> => {
   const pkg = JSON.parse(await readFile('package.json', 'utf8')) as PackageJson;
-  const current = pkg.dependencies[dependency];
+  const current = pkg.devDependencies[dependency];
 
   if (!current)
-    throw new Error(`${dependency} is not in package.json dependencies`);
+    throw new Error(`${dependency} is not in package.json devDependencies`);
 
   const sha = /\/archive\/(?:refs\/(?:tags|heads)\/)?(.+)\.tar\.gz$/.exec(
     current
@@ -88,7 +88,7 @@ if (process.argv.includes('--check')) {
   console.log('\n--check: not writing anything');
   process.exitCode = 1;
 } else {
-  pkg.dependencies[dependency] = tarballUrl(target);
+  pkg.devDependencies[dependency] = tarballUrl(target);
   await writeFile('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
 
   console.log('\ninstalling...');
